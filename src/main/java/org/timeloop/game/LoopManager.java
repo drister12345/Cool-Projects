@@ -13,11 +13,13 @@ public class LoopManager {
         this.timer = LOOP_DURATION_SECONDS;
     }
 
-    public void update(float interval, boolean forceReset) {
+    public boolean update(float interval, boolean forceReset) {
         timer -= interval;
         if (timer <= 0 || forceReset) {
             triggerTimeLoop();
+            return true;
         }
+        return false;
     }
 
     public void triggerTimeLoop() {

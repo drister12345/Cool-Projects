@@ -19,6 +19,8 @@ public class GameEngine implements Runnable {
     private final LoopManager loopManager;
     private final Camera camera;
     private final PlayerEntity playerEntity;
+    private boolean isEPressed = false;
+    private boolean isRPressed = false;
 
     public GameEngine() {
         gameLoopThread = new Thread(this, "GAME_LOOP_THREAD");
@@ -100,8 +102,20 @@ public class GameEngine implements Runnable {
     }
 
     protected void update(float interval) {
-        boolean forceReset = window.isKeyPressed(GLFW_KEY_R);
-        loopManager.update(interval, forceReset);
+        boolean forceReset = false;
+        if (window.isKeyPressed(GLFW_KEY_R)) {
+            if (!isRPressed) {
+                isRPressed = true;
+                forceReset = true;
+            }
+        } else {
+            isRPressed = false;
+        }
+
+        boolean didReset = loopManager.update(interval, forceReset);
+        if (didReset) {
+            playerEntity.setPosition(0, 0, 0);
+        }
 
         float dx = 0;
         float dy = 0;
@@ -124,20 +138,45 @@ public class GameEngine implements Runnable {
             dx += 1;
         }
 
-        // Normalize movement vector to prevent faster diagonal movement
-        if (dx != 0 || dz != 0) {
-            float length = (float) Math.sqrt(dx * dx + dz * dz);
-            dx /= length;
-            dz /= length;
+        // Interaction logic
+        if (window.isKeyPressed(GLFW_KEY_E)) {
+            if (!isEPressed) {
+                isEPressed = true;
+                org.timeloop.game.TerminalEntity terminal = gameState.getTerminal();
+                if (terminal != null) {
+                    float dist = playerEntity.getPosition().distance(terminal.getPosition());
+                    if (dist <= 2.0f) {
+                        playerKnowledge.setKnowsSaboteurIdentity(true);
+                        System.out.println("Terminal accessed! Player now knows the Saboteur's identity.");
+                    }
+                }
+
+                org.timeloop.game.SecurityPanelEntity securityPanel = gameState.getSecurityPanel();
+                if (securityPanel != null) {
+                    float dist = playerEntity.getPosition().distance(securityPanel.getPosition());
+                    if (dist <= 2.0f) {
+                        if (!playerKnowledge.knowsSaboteurIdentity()) {
+                            System.out.println("Access Denied: Saboteur identity required.");
+                        } else {
+                            if (!securityPanel.isOverridden()) {
+                                System.out.println("Access Granted: Lockdown overridden!");
+                                securityPanel.setOverridden(true);
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            isEPressed = false;
         }
 
-        playerEntity.updatePosition(dx, 0, dz, interval);
+        playerEntity.updatePosition(dx, 0, dz, interval, gameState);
         // Follow player with camera
         camera.setPosition(playerEntity.getPosition().x, 0, playerEntity.getPosition().z);
     }
 
     protected void render(Window window) {
-        renderer.render(window, camera, playerEntity);
+        renderer.render(window, camera, playerEntity, gameState);
         window.update();
     }
 
