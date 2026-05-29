@@ -8,6 +8,7 @@ public class SecurityPanelEntity {
     private final float width = 1.0f;
     private final float depth = 1.0f;
     private boolean overridden = false;
+    private boolean active = true;
 
     public SecurityPanelEntity(float x, float y, float z) {
         this.position = new Vector3f(x, y, z);
@@ -36,5 +37,13 @@ public class SecurityPanelEntity {
 
     public void setOverridden(boolean overridden) {
         this.overridden = overridden;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
     }
 }

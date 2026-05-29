@@ -4,6 +4,12 @@ import org.timeloop.game.GameState;
 import org.timeloop.game.PlayerKnowledge;
 import org.timeloop.game.LoopManager;
 import org.timeloop.game.PlayerEntity;
+import org.timeloop.game.TerminalEntity;
+import org.timeloop.game.SecurityPanelEntity;
+import org.timeloop.game.EnemyEntity;
+import org.timeloop.game.WallEntity;
+import java.util.List;
+import org.joml.Vector3f;
 import static org.lwjgl.glfw.GLFW.*;
 
 public class GameEngine implements Runnable {
@@ -21,6 +27,8 @@ public class GameEngine implements Runnable {
     private final PlayerEntity playerEntity;
     private boolean isEPressed = false;
     private boolean isRPressed = false;
+    private AppState currentAppState = AppState.MAIN_MENU;
+    private boolean wasEnterDownLastFrame = false;
 
     public GameEngine() {
         gameLoopThread = new Thread(this, "GAME_LOOP_THREAD");
@@ -32,6 +40,8 @@ public class GameEngine implements Runnable {
         loopManager = new LoopManager(gameState, playerKnowledge);
         camera = new Camera();
         playerEntity = new PlayerEntity();
+        Vector3f startPos = gameState.getPlayerStartPosition();
+        playerEntity.setPosition(startPos.x, startPos.y, startPos.z);
     }
 
     public void start() {
@@ -59,6 +69,19 @@ public class GameEngine implements Runnable {
         window.init();
         timer.init();
         renderer.init(window);
+        
+        // Load textures
+        int wallTextureId = TextureLoader.loadTexture("wall.png");
+        renderer.setWallTextureId(wallTextureId);
+        
+        int playerTextureId = TextureLoader.loadTexture("player.png");
+        renderer.setPlayerTextureId(playerTextureId);
+        
+        int saboteurTextureId = TextureLoader.loadTexture("saboteur.png");
+        renderer.setSaboteurTextureId(saboteurTextureId);
+        
+        int panelTextureId = TextureLoader.loadTexture("panel.png");
+        renderer.setPanelTextureId(panelTextureId);
     }
 
     protected void gameLoop() {
@@ -102,81 +125,158 @@ public class GameEngine implements Runnable {
     }
 
     protected void update(float interval) {
-        boolean forceReset = false;
-        if (window.isKeyPressed(GLFW_KEY_R)) {
-            if (!isRPressed) {
-                isRPressed = true;
-                forceReset = true;
+        boolean isEnterDown = window.isKeyPressed(GLFW_KEY_ENTER);
+
+        if (currentAppState == AppState.IN_GAME) {
+            loopManager.update(interval, false);
+
+            if (loopManager.getCurrentStatus() == org.timeloop.game.GameStatus.GAME_OVER || loopManager.getCurrentStatus() == org.timeloop.game.GameStatus.VICTORY) {
+                if (isEnterDown && !wasEnterDownLastFrame) {
+                    loopManager.resetRoom();
+                    Vector3f startPos = gameState.getPlayerStartPosition();
+                    playerEntity.setPosition(startPos.x, startPos.y, startPos.z);
+                    currentAppState = AppState.MAIN_MENU;
+                }
             }
-        } else {
-            isRPressed = false;
-        }
 
-        boolean didReset = loopManager.update(interval, forceReset);
-        if (didReset) {
-            playerEntity.setPosition(0, 0, 0);
-        }
+            if (loopManager.getCurrentStatus() == org.timeloop.game.GameStatus.PLAYING) {
+                float dx = 0;
+                float dy = 0;
+                float dz = 0;
+                
+                // Isometric movement approximation map
+                // W/S move along the depth (Z or Y), A/D move along horizontal
+                if (window.isKeyPressed(GLFW_KEY_W)) {
+                    dz -= 1;
+                }
+                if (window.isKeyPressed(GLFW_KEY_S)) {
+                    dz += 1;
+                }
+                
+                if (window.isKeyPressed(GLFW_KEY_A)) {
+                    dx -= 1;
+                }
+                if (window.isKeyPressed(GLFW_KEY_D)) {
+                    dx += 1;
+                }
 
-        float dx = 0;
-        float dy = 0;
-        float dz = 0;
-        
-        // Isometric movement approximation map
-        // W/S move along the depth (Z or Y), A/D move along horizontal
-        // A simple approach is mapping W/S to Z and A/D to X
-        if (window.isKeyPressed(GLFW_KEY_W)) {
-            dz -= 1;
-        }
-        if (window.isKeyPressed(GLFW_KEY_S)) {
-            dz += 1;
-        }
-        
-        if (window.isKeyPressed(GLFW_KEY_A)) {
-            dx -= 1;
-        }
-        if (window.isKeyPressed(GLFW_KEY_D)) {
-            dx += 1;
-        }
+                // Interaction logic (E key logic removed as interacting with monitors is now handled by physical collision mechanics)
+                if (window.isKeyPressed(GLFW_KEY_E)) {
+                    if (!isEPressed) {
+                        isEPressed = true;
+                    }
+                } else {
+                    isEPressed = false;
+                }
 
-        // Interaction logic
-        if (window.isKeyPressed(GLFW_KEY_E)) {
-            if (!isEPressed) {
-                isEPressed = true;
-                org.timeloop.game.TerminalEntity terminal = gameState.getTerminal();
-                if (terminal != null) {
-                    float dist = playerEntity.getPosition().distance(terminal.getPosition());
-                    if (dist <= 2.0f) {
-                        playerKnowledge.setKnowsSaboteurIdentity(true);
-                        System.out.println("Terminal accessed! Player now knows the Saboteur's identity.");
+                playerEntity.updatePosition(dx, 0, dz, interval, gameState);
+
+                // Consolidate solid interactable and wall boundaries
+                List<org.timeloop.game.Collider> solidObstacles = new java.util.ArrayList<>();
+                if (gameState.getWalls() != null) {
+                    for (WallEntity w : gameState.getWalls()) {
+                        solidObstacles.add(w.getCollider());
+                    }
+                }
+                if (gameState.getTerminals() != null) {
+                    for (TerminalEntity t : gameState.getTerminals()) {
+                        solidObstacles.add(t.getCollider());
+                    }
+                }
+                if (gameState.getSecurityPanels() != null) {
+                    for (SecurityPanelEntity sp : gameState.getSecurityPanels()) {
+                        solidObstacles.add(sp.getCollider());
                     }
                 }
 
-                org.timeloop.game.SecurityPanelEntity securityPanel = gameState.getSecurityPanel();
-                if (securityPanel != null) {
-                    float dist = playerEntity.getPosition().distance(securityPanel.getPosition());
-                    if (dist <= 2.0f) {
-                        if (!playerKnowledge.knowsSaboteurIdentity()) {
-                            System.out.println("Access Denied: Saboteur identity required.");
-                        } else {
-                            if (!securityPanel.isOverridden()) {
-                                System.out.println("Access Granted: Lockdown overridden!");
-                                securityPanel.setOverridden(true);
+                // Update enemies and check collisions
+                List<EnemyEntity> enemies = gameState.getEnemies();
+                if (enemies != null) {
+                    for (EnemyEntity enemy : enemies) {
+                        boolean spotted = enemy.update(interval, solidObstacles, playerEntity.getPosition());
+                        
+                        if (spotted || enemy.getCollider().intersects(playerEntity.getCollider())) {
+                            System.out.println("Spotted by Saboteur! Loop Reset.");
+                            loopManager.triggerTimeLoop();
+                            break;
+                        }
+                    }
+                }
+                
+                // Create a slightly larger bounds box for collision triggers against solid obstacles
+                org.timeloop.game.Collider playerTouchBox = new org.timeloop.game.Collider(playerEntity.getPosition(), playerEntity.getCollider().getWidth() + 0.2f, playerEntity.getCollider().getDepth() + 0.2f);
+
+                // Security Panel Collision (Hack Effect)
+                if (gameState.getSecurityPanels() != null && loopManager.getCurrentStatus() == org.timeloop.game.GameStatus.PLAYING) {
+                    for (SecurityPanelEntity panel : gameState.getSecurityPanels()) {
+                        if (panel.isActive() && playerTouchBox.intersects(panel.getCollider())) {
+                            org.timeloop.game.SoundEngine.playSound("success.wav");
+                            System.out.println("SECURITY OVERRIDE: Saboteur protocols corrupted.");
+                            loopManager.isSecurityDisabled = true;
+                            if (enemies != null) {
+                                for (EnemyEntity enemy : enemies) {
+                                    enemy.investigate(panel.getPosition());
+                                }
+                            }
+                            loopManager.uiMessage = "SECURITY OVERRIDE: Saboteur protocols corrupted.";
+                            loopManager.uiMessageTimer = 3.0f;
+                            panel.setActive(false);
+                            panel.getPosition().y = -1000f; // Move it out of bounds
+                            panel.getCollider().setPosition(panel.getPosition().x, panel.getPosition().y, panel.getPosition().z);
+                        }
+                    }
+                }
+
+                // Right Terminal Collision (Main Objective)
+                if (gameState.getTerminals() != null && loopManager.getCurrentStatus() == org.timeloop.game.GameStatus.PLAYING) {
+                    for (TerminalEntity terminal : gameState.getTerminals()) {
+                        if (playerTouchBox.intersects(terminal.getCollider())) {
+                            if (loopManager.isSecurityDisabled) {
+                                System.out.println("ACCESS GRANTED: Mainframe Secured. You Win!");
+                                loopManager.triggerVictory();
+                            } else {
+                                if (loopManager.uiMessageTimer <= 0) {
+                                    org.timeloop.game.SoundEngine.playSound("alarm.wav");
+                                    System.out.println("ACCESS DENIED: Mainframe locked.");
+                                    loopManager.uiMessage = "ACCESS DENIED: Mainframe locked.";
+                                    loopManager.uiMessageTimer = 2.0f; // Debounce timer
+                                }
                             }
                         }
                     }
                 }
+                
+                // Follow player with camera
+                camera.setPosition(playerEntity.getPosition().x, 0, playerEntity.getPosition().z);
             }
-        } else {
-            isEPressed = false;
+
+            // Follow player with camera
+            camera.setPosition(playerEntity.getPosition().x, 0, playerEntity.getPosition().z);
+
+            // ESC key checks to return to menu
+            if (window.isKeyPressed(GLFW_KEY_ESCAPE)) {
+                currentAppState = AppState.MAIN_MENU;
+            }
+
+        } else if (currentAppState == AppState.MAIN_MENU) {
+            if (isEnterDown && !wasEnterDownLastFrame) {
+                loopManager.resetRoom();
+                Vector3f startPos = gameState.getPlayerStartPosition();
+                playerEntity.setPosition(startPos.x, startPos.y, startPos.z);
+                currentAppState = AppState.IN_GAME;
+            }
         }
 
-        playerEntity.updatePosition(dx, 0, dz, interval, gameState);
-        // Follow player with camera
-        camera.setPosition(playerEntity.getPosition().x, 0, playerEntity.getPosition().z);
+        wasEnterDownLastFrame = isEnterDown;
     }
 
     protected void render(Window window) {
-        renderer.render(window, camera, playerEntity, gameState);
+        if (currentAppState == AppState.IN_GAME) {
+            renderer.render(window, camera, playerEntity, gameState);
+            renderer.renderUI(window, loopManager.getRemainingTime(), loopManager.getCurrentStatus(), loopManager.uiMessage);
+        } else if (currentAppState == AppState.MAIN_MENU) {
+            renderer.renderMenu(window);
+        }
         window.update();
     }
 

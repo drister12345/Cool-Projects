@@ -1,13 +1,19 @@
 package org.timeloop.game;
 
+import java.util.List;
+import java.util.ArrayList;
+import org.joml.Vector3f;
+
 public class GameState {
     // Entities, interactions, puzzles state that get resetted.
     private boolean isDoorLocked;
     private boolean isPowerOn;
     private String saboteurPosition;
-    private final java.util.List<WallEntity> walls = new java.util.ArrayList<>();
-    private TerminalEntity terminal;
-    private SecurityPanelEntity securityPanel;
+    private final List<WallEntity> walls = new ArrayList<>();
+    private final List<TerminalEntity> terminals = new ArrayList<>();
+    private final List<SecurityPanelEntity> securityPanels = new ArrayList<>();
+    private final List<EnemyEntity> enemies = new ArrayList<>();
+    private Vector3f playerStartPosition = new Vector3f(0, 0, 0);
 
     public GameState() {
         // Initialize room state
@@ -20,24 +26,7 @@ public class GameState {
         this.isPowerOn = true;
         this.saboteurPosition = "EngineRoom";
 
-        // Terminal in top right corner
-        this.terminal = new TerminalEntity(-8f, 0f, -8f);
-
-        // Security Panel in bottom right corner (opposite of terminal)
-        this.securityPanel = new SecurityPanelEntity(8f, 0f, 8f);
-
-        // Setup room boundaries (e.g. 20x20 room centered at 0,0,0)
-        this.walls.clear();
-        float roomSize = 20f;
-        float wallThickness = 2f;
-        // North wall (Z = -10)
-        this.walls.add(new WallEntity(0, 0, -roomSize / 2, roomSize, wallThickness));
-        // South wall (Z = 10)
-        this.walls.add(new WallEntity(0, 0, roomSize / 2, roomSize, wallThickness));
-        // West wall (X = -10)
-        this.walls.add(new WallEntity(-roomSize / 2, 0, 0, wallThickness, roomSize));
-        // East wall (X = 10)
-        this.walls.add(new WallEntity(roomSize / 2, 0, 0, wallThickness, roomSize));
+        LevelLoader.loadLevel("level1.txt", this);
     }
 
     public boolean isDoorLocked() {
@@ -64,15 +53,23 @@ public class GameState {
         this.saboteurPosition = saboteurPosition;
     }
 
-    public java.util.List<WallEntity> getWalls() {
+    public List<WallEntity> getWalls() {
         return walls;
     }
 
-    public TerminalEntity getTerminal() {
-        return terminal;
+    public List<TerminalEntity> getTerminals() {
+        return terminals;
     }
 
-    public SecurityPanelEntity getSecurityPanel() {
-        return securityPanel;
+    public List<SecurityPanelEntity> getSecurityPanels() {
+        return securityPanels;
+    }
+
+    public List<EnemyEntity> getEnemies() {
+        return enemies;
+    }
+
+    public Vector3f getPlayerStartPosition() {
+        return playerStartPosition;
     }
 }

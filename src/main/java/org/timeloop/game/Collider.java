@@ -41,6 +41,48 @@ public class Collider {
         return overlapX && overlapZ;
     }
 
+    public boolean intersectsLineSegment(Vector3f start, Vector3f end) {
+        float t0 = 0.0f;
+        float t1 = 1.0f;
+
+        float dx = end.x - start.x;
+        float dz = end.z - start.z;
+
+        float minX = getMinX();
+        float maxX = getMaxX();
+        float minZ = getMinZ();
+        float maxZ = getMaxZ();
+
+        // X-axis slab
+        float p1 = -dx, q1 = start.x - minX;
+        float p2 = dx, q2 = maxX - start.x;
+        // Z-axis slab
+        float p3 = -dz, q3 = start.z - minZ;
+        float p4 = dz, q4 = maxZ - start.z;
+
+        float[] pSeries = {p1, p2, p3, p4};
+        float[] qSeries = {q1, q2, q3, q4};
+
+        for (int i = 0; i < 4; i++) {
+            float p = pSeries[i];
+            float q = qSeries[i];
+
+            if (p == 0) {
+                if (q < 0) return false; // Line is parallel and outside
+            } else {
+                float r = q / p;
+                if (p < 0) {
+                    if (r > t1) return false;
+                    if (r > t0) t0 = r;
+                } else {
+                    if (r < t0) return false;
+                    if (r < t1) t1 = r;
+                }
+            }
+        }
+        return true;
+    }
+
     public Vector3f getPosition() {
         return position;
     }

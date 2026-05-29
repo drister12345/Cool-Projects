@@ -1,6 +1,7 @@
 package org.timeloop.game;
 
 import org.joml.Vector3f;
+import java.util.List;
 
 public class PlayerEntity {
     private final Vector3f position;
@@ -82,17 +83,25 @@ public class PlayerEntity {
                 }
             }
         }
-        if (gameState.getTerminal() != null) {
-            if (this.collider.intersects(gameState.getTerminal().getCollider())) {
-                return gameState.getTerminal().getCollider();
+        if (gameState.getTerminals() != null) {
+            for (TerminalEntity terminal : gameState.getTerminals()) {
+                if (this.collider.intersects(terminal.getCollider())) {
+                    return terminal.getCollider();
+                }
             }
         }
-        if (gameState.getSecurityPanel() != null) {
-            if (this.collider.intersects(gameState.getSecurityPanel().getCollider())) {
-                return gameState.getSecurityPanel().getCollider();
+        if (gameState.getSecurityPanels() != null) {
+            for (SecurityPanelEntity panel : gameState.getSecurityPanels()) {
+                if (this.collider.intersects(panel.getCollider())) {
+                    return panel.getCollider();
+                }
             }
         }
         return null;
+    }
+
+    public Collider getCollider() {
+        return collider;
     }
 
     public Vector3f getPosition() {
